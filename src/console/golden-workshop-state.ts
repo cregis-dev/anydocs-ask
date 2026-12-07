@@ -124,7 +124,7 @@ export function updateCandidate(
   }
   if (patch.lang !== undefined) {
     if (!isDocsLang(patch.lang)) {
-      return { ok: false, error: `lang must be one of zh|en (got ${String(patch.lang)})` };
+      return { ok: false, error: `lang must be one of zh|en|zh-Hans|zh-Hant (got ${String(patch.lang)})` };
     }
     target.lang = patch.lang;
   }
@@ -213,7 +213,7 @@ export function createCandidateFromRun(
     return { ok: false, error: 'query required (non-empty string)' };
   }
   if (input.lang !== undefined && !isDocsLang(input.lang)) {
-    return { ok: false, error: `lang must be one of zh|en (got ${String(input.lang)})` };
+    return { ok: false, error: `lang must be one of zh|en|zh-Hans|zh-Hant (got ${String(input.lang)})` };
   }
   if (input.citation_pages !== undefined) {
     if (!Array.isArray(input.citation_pages) || input.citation_pages.some((p) => typeof p !== 'string')) {
