@@ -13,7 +13,7 @@
  * 2026-05-06). When bumping anydocs, diff that file against this one.
  */
 
-export const DOCS_LANGS = ['zh', 'en'] as const;
+export const DOCS_LANGS = ['zh', 'en', 'zh-Hans', 'zh-Hant'] as const;
 export type DocsLang = (typeof DOCS_LANGS)[number];
 
 export const PAGE_STATUSES = ['draft', 'in_review', 'published'] as const;
@@ -42,6 +42,7 @@ export type PageDoc = {
   description?: string;
   tags?: string[];
   status: PageStatus;
+  review?: { required?: boolean; approvedAt?: string };
   updatedAt?: string;
   content: unknown;
   metadata?: Record<string, unknown>;
@@ -55,4 +56,21 @@ export function isDocsLang(value: unknown): value is DocsLang {
 
 export function isPageStatus(value: unknown): value is PageStatus {
   return typeof value === 'string' && (PAGE_STATUSES as readonly string[]).includes(value);
+}
+
+/** Keep the script variant in storage and URLs; share Chinese prompt scaffolding. */
+export function isChineseDocsLang(lang: DocsLang): boolean {
+  return lang === 'zh' || lang === 'zh-Hans' || lang === 'zh-Hant';
+}
+
+export function docsLanguageName(lang: DocsLang): string {
+  if (lang === 'zh-Hant') return 'Traditional Chinese (繁體中文)';
+  if (lang === 'zh-Hans') return 'Simplified Chinese (简体中文)';
+  return lang === 'zh' ? 'Chinese' : 'English';
+}
+
+/** Mirrors AnyDocs Core isPageApprovedForPublication; status alone is insufficient. */
+export function isPageApprovedForPublication(page: PageDoc): boolean {
+  return page.status === 'published' && (!page.review?.required ||
+    (typeof page.review.approvedAt === 'string' && page.review.approvedAt.trim().length > 0));
 }

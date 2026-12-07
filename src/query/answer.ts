@@ -26,8 +26,8 @@ import type { Embedder } from '../embedding/types.ts';
 import type { LLM, LLMGenerateOutput, LLMUsage } from '../llm/types.ts';
 import type { Reranker } from '../reranker/types.ts';
 import type { PromptConfig, RerankerConfig, RetrievalConfig } from '../config.ts';
-import type { DocsLang } from '../anydocs/types.ts';
-import { detectLangFromText, langFromScopeId } from './lang.ts';
+import { isChineseDocsLang, isDocsLang, type DocsLang } from '../anydocs/types.ts';
+import { detectLangFromText, langFromScopeId, validateLanguageContext } from './lang.ts';
 import { extractExactIdentifiers, sanitizeFtsQuery } from './sanitize.ts';
 import { retrieveWithTrace, type RetrievalTrace, type RetrievedChunk } from './retrieval.ts';
 import { rankByRrf, type RerankedChunk } from './rerank.ts';
@@ -282,6 +282,7 @@ export async function retrieveOnlyWithTrace(
   if (question.length === 0 || question.length > MAX_QUESTION_CHARS) {
     return { trace: emptyTrace(), queryVector: null };
   }
+  if (validateLanguageContext(req.context)) return { trace: emptyTrace(), queryVector: null };
   const scopeId = req.context?.scope_id ?? null;
   if (scopeId !== null && !isValidScopeId(deps.db, scopeId)) {
     return { trace: emptyTrace(), queryVector: null };
@@ -350,6 +351,8 @@ export async function searchWithTrace(
       trace: emptyTrace(),
     };
   }
+  const languageError = validateLanguageContext(req.context);
+  if (languageError) return { result: { type: 'error', code: 'invalid_language', message: languageError }, trace: emptyTrace() };
   const scopeId = req.context?.scope_id ?? null;
   if (scopeId !== null && !isValidScopeId(deps.db, scopeId)) {
     return {
@@ -618,6 +621,8 @@ async function askWithTraceInternal(
     };
   }
 
+  const languageError = validateLanguageContext(req.context);
+  if (languageError) return { result: errorResult('invalid_language', languageError), trace: emptyTrace(), queryVector: null };
   const scopeId = req.context?.scope_id ?? null;
   if (scopeId !== null) {
     const valid = isValidScopeId(deps.db, scopeId);
@@ -894,7 +899,7 @@ async function askWithTraceInternal(
   // expects answer_lang=queryLang in that direction.
   const answerLangFromText = detectLangFromText(post.answer_md);
   const finalAnswerLang: DocsLang =
-    queryLang === 'en' && answerLangFromText === 'zh' ? 'zh' : queryLang;
+    !req.context?.lang && queryLang === 'en' && answerLangFromText === 'zh' ? 'zh' : queryLang;
   const citationLangs = new Set(post.citations.map((c) => c.lang));
   const finalIsCrossLang = !citationLangs.has(finalAnswerLang);
 
@@ -1128,7 +1133,7 @@ export function apiReferencePagePrefixForProduct(product: IntentProduct, query =
  * prior failure explicitly so the model is less likely to skip them again.
  */
 function citationReinforcementFor(lang: DocsLang): string {
-  if (lang === 'zh') {
+  if (isChineseDocsLang(lang)) {
     return [
       '【重要修正】上一次回答没有包含任何 [cit_N] 标记，输出被丢弃。',
       '这一次必须在答案中每个事实陈述后内联 [cit_1] / [cit_2] 等标记。',
@@ -1272,12 +1277,13 @@ export async function applyCrossEncoderRerank(
 // Step helpers
 // ---------------------------------------------------------------------------
 
-function resolveQueryLang(db: DbHandle, question: string, req: AskRequest): DocsLang {
+export function resolveQueryLang(db: DbHandle, question: string, req: AskRequest): DocsLang {
   const scopeId = req.context?.scope_id ?? null;
   if (scopeId) {
     const fromScope = langFromScopeId(scopeId);
     if (fromScope) return fromScope;
   }
+  if (isDocsLang(req.context?.lang)) return req.context.lang;
   return detectLangFromText(question);
 }
 
@@ -1330,7 +1336,8 @@ function utilityAnswerFor(
   if (!isUtility) return null;
 
   const assistantName = promptConfig?.assistantName?.trim() || 'Cregis AI Assistant';
-  if (lang === 'zh') {
+  if (lang === 'zh-Hant') return `你好！我是 ${assistantName}，可以回答 Cregis 文件中的支付引擎、WaaS 專案和 API 接入問題。你可以直接詢問具體介面、參數、簽名、回呼、錯誤碼或接入步驟。`;
+  if (isChineseDocsLang(lang)) {
     return `你好！我是 ${assistantName}，可以回答 Cregis 文档里的支付引擎、WaaS项目和 API 接入问题。你可以直接问具体接口、参数、签名、回调、错误码或接入步骤。`;
   }
   return `Hi! I'm ${assistantName}. I can help with Cregis documentation for Payment Engine, WaaS project, and API integration. Ask about endpoints, parameters, signatures, callbacks, error codes, or integration steps.`;
@@ -1369,8 +1376,9 @@ function retrievalConfigFor(deps: AskDeps): RetrievalConfig {
   return deps.retrievalConfig ?? DEFAULT_RETRIEVAL_CONFIG;
 }
 
-function translationNoticeFor(lang: DocsLang): string {
-  return lang === 'zh'
+export function translationNoticeFor(lang: DocsLang): string {
+  if (lang === 'zh-Hant') return '原文為其他語言，已為您翻譯重點。';
+  return isChineseDocsLang(lang)
     ? '原文为其他语言，已为您翻译要点。'
     : 'Source documents are in another language; key points translated below.';
 }
@@ -1470,13 +1478,14 @@ function errorResult(code: string, message: string, detail?: string | null): Ask
  * only the codes listed here are remapped.
  */
 function userMessageForError(code: 'no_citations' | 'llm_failed', lang: DocsLang): string {
+  if (lang === 'zh-Hant') return code === 'no_citations' ? '文件中沒有找到能夠回答這個問題的內容。' : '回答產生服務暫時無法使用，請稍後重試。';
   if (code === 'no_citations') {
-    return lang === 'zh'
+    return isChineseDocsLang(lang)
       ? '文档中没有找到能够回答这个问题的内容。'
       : "Couldn't find content in the documentation that answers this question.";
   }
   // llm_failed
-  return lang === 'zh'
+  return isChineseDocsLang(lang)
     ? '回答生成服务暂时不可用，请稍后重试。'
     : 'The answer generation service is temporarily unavailable. Please try again.';
 }

@@ -17,6 +17,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { loadConfig } from '../config.ts';
 import { loadProject } from '../anydocs/loader.ts';
+import { isDocsLang } from '../anydocs/types.ts';
 import { generateFromStructure } from '../golden/generator.ts';
 import { generateFromRuns } from '../golden/generator-from-runs.ts';
 import { rewriteCandidatesWithLLM } from '../golden/llm-rewrite.ts';
@@ -382,7 +383,7 @@ function isGoldenCaseLike(v: unknown): v is GoldenCase {
   const o = v as Record<string, unknown>;
   if (typeof o.id !== 'string' || o.id.length === 0) return false;
   if (typeof o.query !== 'string' || o.query.length === 0) return false;
-  if (o.lang !== 'zh' && o.lang !== 'en') return false;
+  if (!isDocsLang(o.lang)) return false;
   if (!o.expected || typeof o.expected !== 'object' || Array.isArray(o.expected)) return false;
   const expected = o.expected as Record<string, unknown>;
   return (

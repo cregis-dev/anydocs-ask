@@ -18,6 +18,7 @@ import { relative, resolve, sep, posix } from 'node:path';
 import { isDocsLang, type DocsLang } from '../anydocs/types.ts';
 
 export type PathKind =
+  | { kind: 'config' }
   | { kind: 'navigation'; lang: DocsLang }
   | { kind: 'page'; lang: DocsLang }
   | { kind: 'unrelated' };
@@ -30,6 +31,7 @@ export function classifyPath(absPath: string, projectRoot: string): PathKind {
   // Normalize Windows separators to posix for matching.
   const segs = rel.split(sep).join(posix.sep).split(posix.sep);
   if (segs.length === 0) return { kind: 'unrelated' };
+  if (segs.length === 1 && segs[0] === 'anydocs.config.json') return { kind: 'config' };
 
   // navigation/<lang>.json
   if (segs.length === 2 && segs[0] === 'navigation' && segs[1]!.endsWith('.json')) {

@@ -58,9 +58,9 @@ test('classifyPath: navigation directory itself is not a navigation file', () =>
   assert.deepEqual(classifyPath(`${ROOT}/navigation`, ROOT), { kind: 'unrelated' });
 });
 
-test('classifyPath: top-level project files -> unrelated', () => {
+test('classifyPath: project config triggers reload; other top-level files are unrelated', () => {
   assert.deepEqual(classifyPath(`${ROOT}/anydocs.config.json`, ROOT), {
-    kind: 'unrelated',
+    kind: 'config',
   });
   assert.deepEqual(classifyPath(`${ROOT}/README.md`, ROOT), { kind: 'unrelated' });
 });

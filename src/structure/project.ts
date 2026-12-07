@@ -10,6 +10,7 @@
  * Spec mirror: ARCHITECTURE §2.2 / §2.2.1 / §2.2.2.
  */
 
+import { isPageApprovedForPublication } from '../anydocs/types.ts';
 import type { PageRow, BreadcrumbNode } from '../db/schema.ts';
 import type {
   DocsLang,
@@ -66,7 +67,7 @@ export function projectStructure(input: ProjectionInput): ProjectionOutput {
           );
           return;
         }
-        if (pageDoc.status !== 'published') {
+        if (!isPageApprovedForPublication(pageDoc)) {
           // Non-published pages don't enter the index at all (PRD §4.5).
           // We still bump nav_index for siblings' positional accuracy.
           return;
@@ -118,7 +119,7 @@ export function projectStructure(input: ProjectionInput): ProjectionOutput {
     // structure-layer values so rerank weights collapse to zero.
     for (const [pageId, pageDoc] of langPages) {
       if (seenPageIds.has(pageId)) continue;
-      if (pageDoc.status !== 'published') continue;
+      if (!isPageApprovedForPublication(pageDoc)) continue;
       warnings.push(
         `pages/${lang}/${pageDoc.slug}: page "${pageId}" is not referenced by navigation/${lang}.json (orphan)`,
       );

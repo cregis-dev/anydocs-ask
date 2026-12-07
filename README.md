@@ -11,6 +11,7 @@
 > - A+ 失败查询诊断 CLI 链路 `feedback diagnose`（0.3.1，RFC 0006 alpha.2，默认 off）
 >
 > 速览 ask 操作 / 原理 / 测评 / 优化方向：[`docs/ask-overview.md`](./docs/ask-overview.md)。
+> 简繁体接入、源码部署与验收边界：[`docs/chinese-language-variants.md`](./docs/chinese-language-variants.md)。
 > 产品背景见 [`PRD.md`](./PRD.md)，集成细节见 [`ARCHITECTURE.md`](./ARCHITECTURE.md)，版本历史见 [`CHANGELOG.md`](./CHANGELOG.md)。
 
 ---
@@ -236,7 +237,7 @@ pnpm dev serve /Users/me/work/product-docs
 // 请求
 {
   "question": "如何鉴权？",          // 必填，≤ 20,000 字
-  "lang": "zh",                      // 必填，"zh" | "en"
+  "lang": "zh",                      // 必填，"zh" | "en" | "zh-Hans" | "zh-Hant"
   "context": {                       // 可选
     "current_page_id": "auth",       // 用户当前所在页面
     "scope_id": "nav:zh.json:3"      // 将检索范围限定到某个导航子树
@@ -462,7 +463,7 @@ the runtime workspace under `<workspace>/state/<projectId>/golden/cases.jsonl`.
 
 ## 适用场景
 
-面向**公开发布**的开发者文档与产品手册，为终端用户提供精准问答。每个进程对应一个 anydocs 项目，多项目通过多端口独立部署。多语言是一等公民，当前支持 zh / en，同语言优先，跨语言时自动翻译降级（详见 PRD §4.8）。
+面向**公开发布**的开发者文档与产品手册，为终端用户提供精准问答。每个进程对应一个 anydocs 项目，多项目通过多端口独立部署。多语言是一等公民，当前支持 en / zh-Hans / zh-Hant，并兼容旧 zh，同语言优先，跨语言时自动翻译降级（详见 PRD §4.8）。
 
 ## 开发
 

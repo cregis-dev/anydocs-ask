@@ -109,8 +109,8 @@ test('loader: malformed anydocs.config.json → null + warning, project still lo
     assert.ok(
       proj.warnings.some((w) => w.includes('anydocs.config.json') && w.includes('parse')),
     );
-    // navigation + page still loaded — config parse failure is non-fatal
-    assert.equal(proj.pagesByLangAndId.get('zh')?.size, 1);
+    // Loading remains non-fatal, but unknown enabled languages fail closed.
+    assert.equal(proj.pagesByLangAndId.size, 0);
   } finally {
     await cleanup();
   }
