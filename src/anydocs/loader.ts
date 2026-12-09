@@ -34,10 +34,17 @@ export type LoadedProject = {
   warnings: string[];
 };
 
-export async function loadProject(projectRoot: string, options: { requireConfig?: boolean } = {}): Promise<LoadedProject> {
+type LoadProjectOptions = {
+  requireConfig?: boolean;
+  requireLanguagesField?: boolean;
+  /** Notify from the parsed config snapshot, before any later loading can fail. */
+  onExplicitLanguages?: () => void;
+};
+
+export async function loadProject(projectRoot: string, options: LoadProjectOptions = {}): Promise<LoadedProject> {
   const root = resolve(projectRoot);
   const warnings: string[] = [];
-  const enabledLanguages = new Set(await readEnabledLanguages(root, warnings, options.requireConfig ?? false));
+  const enabledLanguages = new Set(await readEnabledLanguages(root, warnings, options));
 
   const navDir = join(root, 'navigation');
   let navEntries: string[];
@@ -127,17 +134,13 @@ export async function loadProject(projectRoot: string, options: { requireConfig?
   return { projectRoot: root, navigationsByLang, pagesByLangAndId, defaultLanguage, warnings };
 }
 
-/**
- * Best-effort read of anydocs.config.json#defaultLanguage. Loader stays
- * non-fatal — a missing / malformed config does not block the project from
- * loading; we just return null and let callers decide what to do.
- */
-async function readEnabledLanguages(projectRoot: string, warnings: string[], requireConfig: boolean): Promise<readonly DocsLang[]> {
+/** Resolve the public language set without widening an observed configuration. */
+async function readEnabledLanguages(projectRoot: string, warnings: string[], options: LoadProjectOptions): Promise<readonly DocsLang[]> {
   let raw: string;
   try {
     raw = await fs.readFile(join(projectRoot, 'anydocs.config.json'), 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT' && !requireConfig) return DOCS_LANGS;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT' && !options.requireConfig && !options.requireLanguagesField) return DOCS_LANGS;
     warnings.push('anydocs.config.json: cannot read enabled languages; no content will be indexed');
     return [];
   }
@@ -145,8 +148,14 @@ async function readEnabledLanguages(projectRoot: string, warnings: string[], req
     const config: unknown = JSON.parse(raw);
     if (!config || typeof config !== 'object' || Array.isArray(config)) return [];
     const languages = (config as { languages?: unknown }).languages;
-    // Legacy projects and fixtures may omit the languages field.
-    if (languages === undefined) return DOCS_LANGS;
+    // Only projects that have never declared languages use the legacy default.
+    if (languages === undefined) {
+      if (!options.requireLanguagesField) return DOCS_LANGS;
+      warnings.push('anydocs.config.json: languages field is missing; no content will be indexed');
+      return [];
+    }
+    // Even an invalid explicit value must not enable a later legacy fallback.
+    options.onExplicitLanguages?.();
     if (!Array.isArray(languages) || languages.some((lang) => !isDocsLang(lang))) {
       warnings.push('anydocs.config.json: invalid languages; no content will be indexed');
       return [];

@@ -371,7 +371,16 @@ export async function searchWithTrace(
     : SEARCH_DEFAULT_TOP_K;
   const queryLang = resolveQueryLang(deps.db, question, req);
   const retrieval = await runRetrievalPipeline(deps, req, question, queryLang);
-  const hits = retrieval.reranked.slice(0, limit).map(searchHitFromChunk);
+  // An explicit language is a preference, not a filter: retain other languages
+  // for missing-translation fallback and leave legacy no-lang ranking unchanged.
+  const preferredLang = req.context?.lang;
+  const ranked = isDocsLang(preferredLang)
+    ? [
+        ...retrieval.reranked.filter((hit) => hit.lang === preferredLang),
+        ...retrieval.reranked.filter((hit) => hit.lang !== preferredLang),
+      ]
+    : retrieval.reranked;
+  const hits = ranked.slice(0, limit).map(searchHitFromChunk);
   return { result: { type: 'hits', hits }, trace: retrieval.trace };
 }
 

@@ -236,11 +236,11 @@ pnpm dev serve /Users/me/work/product-docs
 ```jsonc
 // 请求
 {
-  "question": "如何鉴权？",          // 必填，≤ 20,000 字
-  "lang": "zh",                      // 必填，"zh" | "en" | "zh-Hans" | "zh-Hant"
+  "question": "如何鑑權？",          // 必填，≤ 20,000 字
   "context": {                       // 可选
+    "lang": "zh-Hant",               // 可选，"zh" | "en" | "zh-Hans" | "zh-Hant"
     "current_page_id": "auth",       // 用户当前所在页面
-    "scope_id": "nav:zh.json:3"      // 将检索范围限定到某个导航子树
+    "scope_id": "nav:zh-Hant.json:3" // 可选，限定导航子树；语言须与 context.lang 一致
   }
 }
 
@@ -250,13 +250,13 @@ pnpm dev serve /Users/me/work/product-docs
   "answer_id": "ans_…",
   "session_id": "sess_…",       // 0.2+ multi-turn round-trip；client 回传同值即续聊
   "answer_md": "…markdown…",
-  "answer_lang": "zh",
+  "answer_lang": "zh-Hant",
   "citations": [
     {
       "citation_id": "cit_1",
-      "title": "鉴权",
+      "title": "鑑權",
       "breadcrumb": […],
-      "url": "/zh/auth",
+      "url": "/zh-Hant/auth",
       "snippet": "…"
     }
   ],
@@ -267,7 +267,7 @@ pnpm dev serve /Users/me/work/product-docs
 { "type": "error", "code": "invalid_question", "message": "…" }
 ```
 
-**`POST /v1/ask/stream`** — 与 `/v1/ask` 同 body，返回 SSE token-by-token。事件类型：`token` / `citations` / `answer` / `error`。Reader 公网 UI 和 Widget chat-page 均走该端点。
+**`POST /v1/ask/stream`** — 与 `/v1/ask` 同 body，返回 SSE token-by-token。事件类型：`status` / `delta` / `result` / `done`；答案、引用或业务错误在 `result` 中返回，调用方应检查 `result.type`。Reader 公网 UI 和 Widget chat-page 均走该端点。
 
 **`POST /v1/ask/feedback`** — 提交 👍 / 👎 / 答错纠正（β 显式反馈）。需 `feedback.enabled=true` 才落 SQLite。
 

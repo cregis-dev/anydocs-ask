@@ -75,6 +75,7 @@ export class Indexer {
   private readonly projectRoot: string;
   private readonly chunkOptions: ChunkPageOptions;
   private requireProjectConfig = false;
+  private requireLanguagesField = false;
 
   constructor(opts: IndexerOptions) {
     this.db = opts.db;
@@ -97,7 +98,11 @@ export class Indexer {
     // Once observed, a missing config (including subsequent page events) must
     // never widen the public language set for this running indexer.
     this.requireProjectConfig ||= existsSync(join(this.projectRoot, 'anydocs.config.json'));
-    return loadProject(this.projectRoot, { requireConfig: this.requireProjectConfig });
+    return loadProject(this.projectRoot, {
+      requireConfig: this.requireProjectConfig,
+      requireLanguagesField: this.requireLanguagesField,
+      onExplicitLanguages: () => { this.requireLanguagesField = true; },
+    });
   }
 
   async fullReindex(): Promise<FullReindexStats> {
