@@ -25,7 +25,7 @@
  */
 
 import { renderPageContent } from '@anydocs/core/render-page-content';
-import type { DocsLang, NavItem, NavigationDoc, PageDoc } from '../anydocs/types.ts';
+import { isChineseDocsLang, type DocsLang, type NavItem, type NavigationDoc, type PageDoc } from '../anydocs/types.ts';
 import type { LoadedProject } from '../anydocs/loader.ts';
 import { extractMarkdownSections } from '../content/sections.ts';
 import { TEMPLATE_IDS, type GoldenCaseCandidate, type TemplateId } from './types.ts';
@@ -267,7 +267,7 @@ function extractHeadingKeywords(page: PageDoc): string[] {
   }
   if (headingTitles.length === 0) return [];
 
-  if (page.lang === 'zh') {
+  if (isChineseDocsLang(page.lang)) {
     return uniqueOrdered(headingTitles).slice(0, HEADING_KEYWORD_CAP);
   }
 
@@ -305,10 +305,19 @@ function renderTemplate(
   if (tmpl === 'compare_siblings') {
     if (siblings.length === 0 || parent === null) return null;
     const sib = [...siblings].sort((a, b) => a.slug.localeCompare(b.slug))[0]!;
-    if (lang === 'zh') return `${parent.title}里${page.title}和${sib.title}有什么区别？`;
+    if (lang === 'zh-Hant') return `${parent.title}裡${page.title}和${sib.title}有什麼區別？`;
+    if (isChineseDocsLang(lang)) return `${parent.title}里${page.title}和${sib.title}有什么区别？`;
     return `In ${parent.title}, what is the difference between ${page.title} and ${sib.title}?`;
   }
-  if (lang === 'zh') {
+  if (lang === 'zh-Hant') {
+    switch (tmpl) {
+      case 'what_is': return `什麼是${page.title}？`;
+      case 'how_to_use': return `${page.title}怎麼用？`;
+      case 'how_to_configure': return `如何設定${page.title}？`;
+      case 'caveats': return `使用${page.title}有什麼注意事項？`;
+    }
+  }
+  if (isChineseDocsLang(lang)) {
     switch (tmpl) {
       case 'what_is':
         return `什么是${page.title}？`;

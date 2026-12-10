@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import { basename, join } from 'node:path';
 import {
   isDocsLang,
+  isChineseDocsLang,
   isPageStatus,
   type DocsLang,
   type NavigationDoc,
@@ -94,7 +95,7 @@ export function attachOpenApiPagesToNavigation(
       const folder: NavItem = {
         type: 'folder',
         id: `api-reference:${group.groupId}`,
-        title: lang === 'zh' ? 'API 参考' : 'API Reference',
+        title: lang === 'zh-Hant' ? 'API 參考' : isChineseDocsLang(lang) ? 'API 参考' : 'API Reference',
         children: group.pages.map((page) => ({ type: 'page', pageId: page.id })),
       };
       const linkIndex = target.children.findIndex(

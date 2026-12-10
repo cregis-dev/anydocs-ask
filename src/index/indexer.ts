@@ -25,6 +25,8 @@
  */
 
 import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { loadProject, type LoadedProject } from '../anydocs/loader.ts';
 import { projectStructure } from '../structure/project.ts';
 import { upsertPages } from '../structure/upsert.ts';
@@ -72,11 +74,14 @@ export class Indexer {
   private readonly embedder: Embedder;
   private readonly projectRoot: string;
   private readonly chunkOptions: ChunkPageOptions;
+  private requireProjectConfig = false;
+  private requireLanguagesField = false;
 
   constructor(opts: IndexerOptions) {
     this.db = opts.db;
     this.embedder = opts.embedder;
     this.projectRoot = resolve(opts.projectRoot);
+    this.requireProjectConfig = existsSync(join(this.projectRoot, 'anydocs.config.json'));
     this.chunkOptions = opts.chunkOptions ?? {};
   }
 
@@ -88,8 +93,20 @@ export class Indexer {
    * swap. The embedding cache is left intact so hashes that haven't changed
    * still get zero embed calls.
    */
+  private async loadProjectWithBoundary(): Promise<LoadedProject> {
+    // Only truly config-less legacy projects use the compatibility default.
+    // Once observed, a missing config (including subsequent page events) must
+    // never widen the public language set for this running indexer.
+    this.requireProjectConfig ||= existsSync(join(this.projectRoot, 'anydocs.config.json'));
+    return loadProject(this.projectRoot, {
+      requireConfig: this.requireProjectConfig,
+      requireLanguagesField: this.requireLanguagesField,
+      onExplicitLanguages: () => { this.requireLanguagesField = true; },
+    });
+  }
+
   async fullReindex(): Promise<FullReindexStats> {
-    const project = await loadProject(this.projectRoot);
+    const project = await this.loadProjectWithBoundary();
     const structOut = projectStructure(project);
     const pagesResult = upsertPages(this.db, structOut.rows);
 
@@ -146,7 +163,11 @@ export class Indexer {
    *   3. If the event set was nav-only, step 2 is skipped entirely.
    */
   async applyChanges(events: IndexEvent[]): Promise<ApplyChangesStats> {
-    const project = await loadProject(this.projectRoot);
+    // Enabled-language changes can remove or restore entire language trees.
+    if (events.some((event) => classifyPath(event.absPath, this.projectRoot).kind === 'config')) {
+      return { ...await this.fullReindex(), navOnly: false };
+    }
+    const project = await this.loadProjectWithBoundary();
     const structOut = projectStructure(project);
     const pagesResult = upsertPages(this.db, structOut.rows);
 

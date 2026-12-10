@@ -34,9 +34,17 @@ export type LoadedProject = {
   warnings: string[];
 };
 
-export async function loadProject(projectRoot: string): Promise<LoadedProject> {
+type LoadProjectOptions = {
+  requireConfig?: boolean;
+  requireLanguagesField?: boolean;
+  /** Notify from the parsed config snapshot, before any later loading can fail. */
+  onExplicitLanguages?: () => void;
+};
+
+export async function loadProject(projectRoot: string, options: LoadProjectOptions = {}): Promise<LoadedProject> {
   const root = resolve(projectRoot);
   const warnings: string[] = [];
+  const enabledLanguages = new Set(await readEnabledLanguages(root, warnings, options));
 
   const navDir = join(root, 'navigation');
   let navEntries: string[];
@@ -58,13 +66,14 @@ export async function loadProject(projectRoot: string): Promise<LoadedProject> {
       );
       continue;
     }
+    if (!enabledLanguages.has(lang)) continue;
     const path = join(navDir, entry);
     const nav = await readNavigation(path, warnings);
     if (nav) navigationsByLang.set(lang, nav);
   }
 
   const pagesByLangAndId = new Map<DocsLang, Map<string, PageDoc>>();
-  for (const lang of DOCS_LANGS) {
+  for (const lang of enabledLanguages) {
     const langDir = join(root, 'pages', lang);
     let pageFiles: string[];
     try {
@@ -104,6 +113,7 @@ export async function loadProject(projectRoot: string): Promise<LoadedProject> {
 
   const apiPagesByLang = await loadOpenApiPages(root, warnings);
   for (const [lang, apiPages] of apiPagesByLang) {
+    if (!enabledLanguages.has(lang)) continue;
     const langMap = pagesByLangAndId.get(lang) ?? new Map<string, PageDoc>();
     for (const page of apiPages) {
       if (langMap.has(page.id)) {
@@ -116,18 +126,47 @@ export async function loadProject(projectRoot: string): Promise<LoadedProject> {
     }
     if (langMap.size > 0) pagesByLangAndId.set(lang, langMap);
   }
-  attachOpenApiPagesToNavigation(navigationsByLang, apiPagesByLang, warnings);
+  attachOpenApiPagesToNavigation(navigationsByLang, new Map([...apiPagesByLang].filter(([lang]) => enabledLanguages.has(lang))), warnings);
 
-  const defaultLanguage = await readDefaultLanguage(root, warnings);
+  const configuredDefault = await readDefaultLanguage(root, warnings);
+  const defaultLanguage = configuredDefault && enabledLanguages.has(configuredDefault) ? configuredDefault : null;
 
   return { projectRoot: root, navigationsByLang, pagesByLangAndId, defaultLanguage, warnings };
 }
 
-/**
- * Best-effort read of anydocs.config.json#defaultLanguage. Loader stays
- * non-fatal — a missing / malformed config does not block the project from
- * loading; we just return null and let callers decide what to do.
- */
+/** Resolve the public language set without widening an observed configuration. */
+async function readEnabledLanguages(projectRoot: string, warnings: string[], options: LoadProjectOptions): Promise<readonly DocsLang[]> {
+  let raw: string;
+  try {
+    raw = await fs.readFile(join(projectRoot, 'anydocs.config.json'), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT' && !options.requireConfig && !options.requireLanguagesField) return DOCS_LANGS;
+    warnings.push('anydocs.config.json: cannot read enabled languages; no content will be indexed');
+    return [];
+  }
+  try {
+    const config: unknown = JSON.parse(raw);
+    if (!config || typeof config !== 'object' || Array.isArray(config)) return [];
+    const languages = (config as { languages?: unknown }).languages;
+    // Only projects that have never declared languages use the legacy default.
+    if (languages === undefined) {
+      if (!options.requireLanguagesField) return DOCS_LANGS;
+      warnings.push('anydocs.config.json: languages field is missing; no content will be indexed');
+      return [];
+    }
+    // Even an invalid explicit value must not enable a later legacy fallback.
+    options.onExplicitLanguages?.();
+    if (!Array.isArray(languages) || languages.some((lang) => !isDocsLang(lang))) {
+      warnings.push('anydocs.config.json: invalid languages; no content will be indexed');
+      return [];
+    }
+    return [...new Set(languages as DocsLang[])];
+  } catch {
+    // Do not accidentally expose disabled directories during a partial config save.
+    return [];
+  }
+}
+
 async function readDefaultLanguage(
   projectRoot: string,
   warnings: string[],
@@ -237,6 +276,9 @@ async function readPage(
   }
   const updatedAt = typeof obj.updatedAt === 'string' ? obj.updatedAt : undefined;
   const description = typeof obj.description === 'string' ? obj.description : undefined;
+  const review = obj.review && typeof obj.review === 'object'
+    ? { required: Boolean((obj.review as Record<string, unknown>).required), approvedAt: typeof (obj.review as Record<string, unknown>).approvedAt === 'string' ? (obj.review as { approvedAt: string }).approvedAt : undefined }
+    : undefined;
   const tags = Array.isArray(obj.tags) ? obj.tags.filter((t): t is string => typeof t === 'string') : undefined;
   const metadata =
     typeof obj.metadata === 'object' && obj.metadata !== null
@@ -249,6 +291,7 @@ async function readPage(
     slug,
     title,
     status,
+    ...(review ? { review } : {}),
     content,
     description,
     tags,

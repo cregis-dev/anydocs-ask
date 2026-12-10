@@ -12,6 +12,8 @@ import type { BreadcrumbNode } from '../db/schema.ts';
 export type AskRequest = {
   question: string;
   context?: {
+    /** Active reader language. Optional: older clients retain text/scope detection. */
+    lang?: DocsLang | null;
     current_page_id?: string | null;
     scope_id?: string | null;
     /**

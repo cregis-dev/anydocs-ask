@@ -49,6 +49,8 @@ export type PostprocessOutput = {
 const MAX_ANSWER_CHARS = 4000;
 const TRUNCATION_NOTICE = {
   zh: '\n\n…（答案过长已截断）',
+  'zh-Hans': '\n\n…（答案过长已截断）',
+  'zh-Hant': '\n\n…（答案過長已截斷）',
   en: '\n\n…(answer truncated)',
 };
 

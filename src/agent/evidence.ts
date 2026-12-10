@@ -31,6 +31,7 @@ export type SearchDocsInput = {
   query: string;
   scopeId?: string | null;
   currentPageId?: string | null;
+  lang?: DocsLang | null;
   limit?: number;
 };
 
@@ -176,6 +177,7 @@ export class EvidenceService {
         context: {
           scope_id: input.scopeId ?? null,
           current_page_id: input.currentPageId ?? null,
+          lang: input.lang,
         },
       },
       overfetchLimit,
@@ -189,7 +191,7 @@ export class EvidenceService {
     // result; keep the best child as that page's navigation clue.
     const seenPages = new Set<string>();
     const pageCandidates = result.hits.filter((hit) => {
-      const key = hit.page_id;
+      const key = `${hit.page_id}\0${hit.lang}`;
       if (seenPages.has(key)) return false;
       seenPages.add(key);
       return true;
@@ -238,7 +240,12 @@ export class EvidenceService {
     const pageRerankMs = this.deps.searchDeps.reranker
       ? performance.now() - rerankStartedAt
       : 0;
-    const candidates = ranked.slice(0, requestedLimit);
+    // Keep requested-script candidates visible even when the question is English.
+    // Other languages remain available for missing-translation fallback.
+    const preferred = input.lang
+      ? [...ranked.filter((hit) => hit.lang === input.lang), ...ranked.filter((hit) => hit.lang !== input.lang)]
+      : ranked;
+    const candidates = preferred.slice(0, requestedLimit);
     return {
       type: 'candidates' as const,
       candidates,

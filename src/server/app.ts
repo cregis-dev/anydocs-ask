@@ -23,6 +23,7 @@ import { buildCorsMiddleware } from './cors.ts';
 import { askWithTrace, askWithTraceStream, type AskTrace } from '../query/answer.ts';
 import { persistAnswer } from './answer-cache.ts';
 import type { AskRequest, AskResult, Citation } from '../query/types.ts';
+import { validateLanguageContext } from '../query/lang.ts';
 import type { LLM } from '../llm/types.ts';
 import type { RunCitation, RunCitationCheckUpdate, RunRecord, RunSource } from '../runs/types.ts';
 import { observeAsk } from '../feedback/gamma.ts';
@@ -809,6 +810,9 @@ async function prepareAskCall(runtime: Runtime, c: Context): Promise<PreparedAsk
       result: { type: 'error', code: 'invalid_request', message: 'body must be a JSON object' },
     };
   }
+
+  const languageError = validateLanguageContext((body as AskRequest).context);
+  if (languageError) return { ok: false, status: 400, result: { type: 'error', code: 'invalid_language', message: languageError } };
 
   let execution: { mode: 'agent' } | { mode: 'legacy'; llm: LLM };
   try {

@@ -75,7 +75,7 @@ export class ProjectWatcher {
     // and filter at the event handler. classifyPath in the indexer also
     // re-filters defensively, so anything we miss here can't slip through.
     this.fsWatcher = chokidar.watch(
-      [`${this.projectRoot}/pages`, `${this.projectRoot}/navigation`],
+      [`${this.projectRoot}/pages`, `${this.projectRoot}/navigation`, `${this.projectRoot}/anydocs.config.json`],
       {
         ignoreInitial: true,             // bootstrap is the Indexer's fullReindex
         persistent: true,

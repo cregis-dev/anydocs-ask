@@ -19,6 +19,7 @@
  */
 
 import { z } from 'zod';
+import { DOCS_LANGS, isDocsLang } from '../anydocs/types.ts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { DbHandle } from '../db/index.ts';
 import type { BreadcrumbNode } from '../db/schema.ts';
@@ -140,6 +141,7 @@ export function registerMcpTools(
           'Semantic + keyword search over the indexed documentation. Returns the most relevant passages with their source page, URL, and breadcrumb so you can ground answers in the docs. Use this to find supporting material, then write and cite the answer yourself; it returns passages only and does NOT generate a written answer.',
         inputSchema: {
           query: z.string().min(1).max(MAX_QUESTION_CHARS).describe('Natural-language search query or API troubleshooting payload.'),
+          lang: z.enum(DOCS_LANGS).optional().describe('Preferred document and answer language; must match scope_id when it carries a language.'),
           scope_id: z
             .string()
             .optional()
@@ -153,10 +155,10 @@ export function registerMcpTools(
             .describe('Max passages to return (default 8, capped at 20).'),
         },
       },
-      async ({ query, scope_id, top_k }) => {
+      async ({ query, scope_id, top_k, lang }) => {
         const result = await search(
           retrievalDeps,
-          { question: query, context: { scope_id: scope_id ?? null } },
+          { question: query, context: { scope_id: scope_id ?? null, lang } },
           top_k,
         );
         if (result.type === 'error') {
@@ -190,13 +192,14 @@ export function registerMcpTools(
           'Ask a natural-language question and get a synthesized answer grounded in the documentation, with citations to the source pages. Costs an LLM call on the server. Prefer this when you want a direct answer; use `search` when you only need raw passages to reason over yourself.',
         inputSchema: {
           question: z.string().min(1).max(MAX_QUESTION_CHARS).describe('The question or API troubleshooting payload to answer.'),
+          lang: z.enum(DOCS_LANGS).optional().describe('Preferred document and answer language; must match scope_id when it carries a language.'),
           scope_id: z
             .string()
             .optional()
             .describe('Restrict the answer to a published subtree (scope_id). Omit to use all docs.'),
         },
       },
-      async ({ question, scope_id }) => {
+      async ({ question, scope_id, lang }) => {
         let llm: LLM;
         try {
           llm = deps.resolveLlm();
@@ -216,7 +219,7 @@ export function registerMcpTools(
         const t0 = performance.now();
         const { result, trace } = await askWithTrace(
           { ...retrievalDeps, llm, intentRouter: deps.intentRouter },
-          { question, context: { scope_id: scopeId } },
+          { question, context: { scope_id: scopeId, lang } },
         );
         const latencyMs =
           result.type === 'answer' ? result.latency_ms : Math.round(performance.now() - t0);
@@ -251,10 +254,10 @@ export function registerMcpTools(
         inputSchema: {
           page_id: z.string().min(1).describe('The page_id to fetch (from a `search` hit).'),
           lang: z
-            .string()
+            .enum(DOCS_LANGS)
             .optional()
             .describe(
-              'Language code (e.g. "en", "zh") — pass the `lang` field from the search hit to get the matching language. Omit to return the default; available languages are listed in the response.',
+              'Language code (e.g. "en", "zh", "zh-Hans", "zh-Hant") — pass the `lang` field from the search hit to get the matching language. Omit to return the default; available languages are listed in the response.',
             ),
         },
       },
@@ -263,7 +266,7 @@ export function registerMcpTools(
         try {
           page = evidenceService.readDoc({
             pageId: page_id,
-            lang: lang === 'en' || lang === 'zh' ? lang : null,
+            lang: isDocsLang(lang) ? lang : null,
             mode: 'page',
             maxTokens: AGENT_READ_TOKEN_HARD_CAP,
           });
